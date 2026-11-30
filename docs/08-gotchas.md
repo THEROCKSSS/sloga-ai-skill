@@ -163,7 +163,20 @@ which is the good failure mode, and why create routes validate it first.
 `{"type":"MissingPermission","permission":"ViewAuditLog"}`, despite being able to post
 in the server.
 
-## Events
+## Media and customisation
+
+**Uploads go to a different host.** `POST {API_BASE}/attachments` is a 404. The file
+service is published in the root document at `features.autumn.url`
+(`https://app.sloga.gg/media`), and you post to `{that}/{tag}`.
+
+**Upload ids are not always ULIDs.** `icon`/`banner` uploads return URL-safe base64 ids;
+`emojis` uploads return ULIDs. Do not validate upload ids as ULIDs.
+
+**An emoji's id is its uploaded file id.** `PUT /custom/emoji/{id}` takes the id of a
+file already uploaded to the `emojis` tag, and the body is only `{name, parent, nsfw}` —
+there is no `file` field. Generate your own ULID and you get `NotFound`.
+
+## The event socket
 
 **The server never pings you.** Send `Ping` every 10–30 s or your bot is "online" with
 no listener. This is the most expensive gotcha on the list.

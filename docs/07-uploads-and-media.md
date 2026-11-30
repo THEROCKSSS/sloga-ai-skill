@@ -104,15 +104,33 @@ counts against the same content length cap as the message body.
 | Action | Route |
 |---|---|
 | list | `GET /servers/{server}/emojis` |
-| create | `PUT /custom/emoji/{emoji_id}` |
+| create | `PUT /custom/emoji/{file_id}` |
 | fetch | `GET /custom/emoji/{emoji_id}` |
 | rename | `PATCH /custom/emoji/{emoji_id}` |
 | delete | `DELETE /custom/emoji/{emoji_id}` |
 
-The create route takes a **client-chosen id** (a ULID) plus the uploaded emoji file id —
-it is a PUT, not a POST, so retrying is safe.
+**The create route's path id is the uploaded file id.** Upload the image to the `emojis`
+tag first, then PUT to that id:
 
-Requires `ManageCustomisation`.
+```bash
+FILE=$(python scripts/sloga.py upload ./crown.png --tag emojis | python -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+python scripts/sloga.py raw PUT "/custom/emoji/$FILE" \
+  '{"name":"crown","parent":{"type":"Server","id":"<server id>"}}'
+```
+
+The body is only `{name, parent, nsfw}` — there is **no `file` field**
+(`DataCreateEmoji` has none). The handler resolves the file from the path id
+(`File::use_emoji(db, &emoji_id, &emoji_id, &user.id)`). A client-chosen id that was
+never uploaded returns `NotFound`, which reads like a missing route.
+
+Because the id is the file's, the create is idempotent per upload: a retry with the same
+file id is a duplicate-name conflict rather than a duplicate emoji.
+
+Requires `ManageCustomisation`. There is a per-server emoji cap
+(`TooManyEmoji { max }`) which boost tiers can raise.
+
+Import a whole pack from a JSON manifest with `scripts/import_emojis.py`; the bundled
+`template/emoji/fableev.json` is 34 CC BY 4.0 utility icons by FableEV.
 
 ## Stickers
 
