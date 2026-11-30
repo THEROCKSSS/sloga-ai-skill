@@ -58,18 +58,35 @@ def download(url: str, timeout: int = 45) -> tuple[bytes, str]:
     return data, ctype
 
 
+def read_source(entry: dict) -> tuple[bytes, str]:
+    """A manifest entry carries either `url` (remote) or `file` (local path)."""
+    if entry.get("file"):
+        path = entry["file"]
+        with open(path, "rb") as fh:
+            data = fh.read()
+        ext = os.path.splitext(path)[1].lower()
+        ctype = {".png": "image/png", ".gif": "image/gif",
+                 ".jpg": "image/jpeg", ".webp": "image/webp"}.get(
+                     ext, "application/octet-stream")
+        return data, ctype
+    return download(entry["url"])
+
+
 def safe_name(raw: str) -> str:
     return "".join(ch for ch in raw.lower() if ch.isalnum() or ch == "_")[:32]
 
 
 def upload_file(client: Client, media: str, filename: str, data: bytes,
-                content_type: str) -> str:
+                content_type: str, tag: str = "emojis") -> str:
     boundary = f"----slogaemoji{int(time.time()*1000)}{random.randint(100,999)}"
     head = (f"--{boundary}\r\n"
             f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
             f"Content-Type: {content_type}\r\n\r\n").encode()
     tail = f"\r\n--{boundary}--\r\n".encode()
-    result = client.call("POST", f"{media.rstrip('/')}/emojis",
+    # The tag is part of the contract, not a hint: an emoji uploaded to `icons` cannot be
+    # created as an emoji, and a role icon uploaded to `emojis` fails the role edit with
+    # NotFound. Default stays `emojis` so existing callers are unaffected.
+    result = client.call("POST", f"{media.rstrip('/')}/{tag}",
                          raw_body=head + data + tail,
                          content_type=f"multipart/form-data; boundary={boundary}")
     return result["id"]
@@ -120,8 +137,8 @@ def main(argv=None) -> int:
             installed += 1
             continue
         try:
-            data, ctype = download(entry["url"])
-            file_id = upload_file(client, media, f"{name}.png", data, ctype)
+            data, ctype = read_source(entry)
+            file_id = upload_file(client, media, f"{name}{os.path.splitext(entry.get('file','.png'))[1] or '.png'}", data, ctype)
             # The route path id IS the uploaded file id: the handler does
             # File::use_emoji(db, &emoji_id, &emoji_id, &user.id) and derives the
             # emoji id from it. There is no `file` field in DataCreateEmoji, and a

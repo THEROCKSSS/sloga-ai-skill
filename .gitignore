@@ -12,6 +12,9 @@ spec.json
 events.jsonl
 *.log
 
+# Extracted third-party emoji packs (do not redistribute)
+.packs/
+
 # Editor / OS
 .vscode/
 .idea/
