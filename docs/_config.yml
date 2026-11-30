@@ -1,0 +1,22 @@
+title: Sloga AI Skill
+description: >-
+  Skills, verified API documentation, a dependency-free CLI and a server blueprint for
+  Sloga — the Discord alternative that ships no developer documentation.
+
+theme: minima
+minima:
+  skin: dark
+
+plugins:
+  - jekyll-titles-from-headings
+  - jekyll-relative-links
+
+show_excerpts: false
+markdown: kramdown
+
+# The endpoint index is generated; keep it out of the nav but reachable.
+header_pages:
+  - index.md
+  - 11-build-your-own-bot.md
+  - 08-gotchas.md
+  - 10-ai-hub-template.md

@@ -137,6 +137,29 @@ rather than a folder tree.
 
 ---
 
+## Documentation site
+
+Every document in [`docs/`](docs/) renders as a browsable site:
+
+**https://therocksss.github.io/sloga-ai-skill/**
+
+Start with [Build your own bot](https://therocksss.github.io/sloga-ai-skill/11-build-your-own-bot.html) —
+the complete guide to creating, running and hosting a bot.
+
+## Planned: Sloga Control Center
+
+A second repository, **`sloga-control-center`**, is planned. Its purpose is to run
+**multiple bots** from one installation — several bots in different servers, or several
+instances of one bot in a single server — each with **its own plugins**, configured per
+server rather than redeployed.
+
+The part that makes it worth building: a plugin can expose a tool to a language model, so
+a bot can do things nobody wrote a command for, while inheriting exactly the permissions
+of its role and never more.
+
+**Status: planned, not started.** The design record is in
+[docs/12-planned-sloga-control-center.md](docs/12-planned-sloga-control-center.md).
+
 ## Verified, not assumed
 
 ```
