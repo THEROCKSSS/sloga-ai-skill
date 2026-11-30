@@ -95,11 +95,21 @@ def channel_key(name: str, kind: str) -> str:
     return f"{norm(name)}|{norm(kind)}"
 
 
-def load_channels(client: Client, server_doc: dict) -> dict[str, dict]:
-    """Map 'name|kind' -> channel object, so text #general and voice General coexist."""
+def load_channels(client: Client, server_doc: dict,
+                  plan: Plan | None = None) -> dict[str, dict]:
+    """Map 'name|kind' -> channel object, so text #general and voice General coexist.
+
+    A channel the caller cannot view (a private channel it is not in) raises
+    MissingPermission; skip it rather than crashing the whole run.
+    """
     out: dict[str, dict] = {}
     for channel_id in server_doc.get("channels") or []:
-        channel = client.get(f"/channels/{channel_id}")
+        try:
+            channel = client.get(f"/channels/{channel_id}")
+        except ApiError as exc:
+            if plan is not None:
+                plan.warn(f"cannot read channel {channel_id} ({exc.body}); skipped")
+            continue
         out[channel_key(channel.get("name", ""), channel_kind(channel))] = channel
     return out
 
@@ -249,6 +259,15 @@ def apply_overrides(client: Client, server: str, spec: dict,
                     channel_ids: dict[str, str], role_ids: dict[str, str],
                     plan: Plan) -> None:
     writers = spec.get("read_only_writers") or []
+    readers = spec.get("private_readers") or []
+    # Resolve the caller's own roles once; they must survive every deny we write.
+    caller_role_ids: list[str] = []
+    try:
+        me = client.get("/users/@me")
+        member = client.get(f"/servers/{server}/members/{me['_id']}")
+        caller_role_ids = list(member.get("roles") or [])
+    except ApiError:
+        plan.warn("could not read own membership; private channels may lock the bot out")
     allow_read = PERMISSIONS["ViewChannel"] | PERMISSIONS["ReadMessageHistory"]
     # Deny SendMessage AND MentionEveryone. Denying both is what makes this write
     # safe for a caller that lacks MentionEveryone: throw_permission_override only
@@ -259,40 +278,54 @@ def apply_overrides(client: Client, server: str, spec: dict,
 
     for category in spec["categories"]:
         for channel in category["channels"]:
-            if not channel.get("read_only"):
+            read_only = bool(channel.get("read_only"))
+            private = bool(channel.get("private"))
+            if not (read_only or private):
                 continue
             channel_id = channel_ids[channel_key(channel["name"], channel["type"])]
+
+            grants = set()
+            if read_only:
+                grants |= set(writers)
+            if private:
+                grants |= set(readers)
+
+            # Only roles named in the blueprint get a grant. The caller's own role is
+            # deliberately excluded: a role cannot write a permission override for a
+            # role at its own rank (NotElevated), so attempting it fails the whole
+            # channel. Consequence: the automating account loses access to a channel it
+            # just locked. Post first, lock second -- see --skip-overrides.
+            role_grant_ids = set()
+            for role in sorted(grants):
+                role_id = role_ids.get(role)
+                if role_id and role_id != "NEW":
+                    role_grant_ids.add(role_id)
+
+            allow_mask = allow_read if read_only else 0
+            deny_mask = deny_send if read_only else 0
+            if private:
+                deny_mask |= PERMISSIONS["ViewChannel"]
+
+            label = ("private " if private else "") + ("read-only " if read_only else "")
             if plan.dry_run:
-                plan.note(f"read-only #{channel['name']} (+{', '.join(writers)})")
+                plan.note(f"{label.strip()} #{channel['name']} "
+                          f"(+{len(role_grant_ids)} roles)")
                 continue
             try:
-                # Order matters. While @everyone still has SendMessage the caller can
-                # grant it to the writer roles; once the deny lands, the caller no
-                # longer holds SendMessage *in this channel* and cannot re-grant it
-                # (throw_permission_override asks for the bits you are handing out).
-                #
-                # If a previous run already landed the deny, clear it first: the channel
-                # edit route only needs ManageChannel, so `remove: DefaultPermissions`
-                # is the way back to a state where the grant is possible.
-                stored = client.get(f"/channels/{channel_id}").get("default_permissions")
-                if stored and int(stored.get("d") or 0) & PERMISSIONS["SendMessage"]:
-                    client.patch(f"/channels/{channel_id}",
-                                 {"remove": ["DefaultPermissions"]})
-                    plan.note(f"cleared stale override on #{channel['name']}")
-
-                for writer in writers:
-                    role_id = role_ids.get(writer)
-                    if role_id and role_id != "NEW":
-                        client.put(f"/channels/{channel_id}/permissions/{role_id}",
-                                   {"permissions": {"allow": PERMISSIONS["SendMessage"],
-                                                    "deny": 0}})
+                # Order matters. Grants first: once a channel denies a bit to
+                # @everyone, the caller loses it there and cannot hand it back.
+                for role_id in sorted(role_grant_ids):
+                    role_allow = allow_read
+                    if read_only:
+                        role_allow |= PERMISSIONS["SendMessage"]
+                    client.put(f"/channels/{channel_id}/permissions/{role_id}",
+                               {"permissions": {"allow": role_allow, "deny": 0}})
                 client.put(f"/channels/{channel_id}/permissions/default",
-                           {"permissions": {"allow": allow_read, "deny": deny_send}})
-                plan.note(f"read-only #{channel['name']} (+{', '.join(writers)})")
+                           {"permissions": {"allow": allow_mask, "deny": deny_mask}})
+                plan.note(f"{label.strip()} #{channel['name']} "
+                          f"(+{len(role_grant_ids)} roles)")
             except ApiError as exc:
-                body = exc.body if isinstance(exc.body, dict) else {}
-                plan.warn(f"could not set #{channel['name']} overrides: "
-                          f"{body.get('type')} {body.get('permission', '')}".strip())
+                plan.warn(f"could not set #{channel['name']} overrides: {exc.body}")
 
 
 def apply_branding(client: Client, server: str, spec: dict, template_dir: str,
@@ -351,6 +384,9 @@ def main(argv=None) -> int:
     ap.add_argument("--template", default=os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "template", "ai-hub.json"))
     ap.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
+    ap.add_argument("--skip-overrides", action="store_true",
+                    help="build channels but leave permission overrides alone "
+                         "(use to seed channel content before locking them)")
     args = ap.parse_args(argv)
 
     with open(args.template, encoding="utf-8") as fh:
@@ -372,7 +408,7 @@ def main(argv=None) -> int:
     role_ids = ensure_roles(client, args.server, spec["roles"], plan)
 
     print("\n2. channels")
-    existing = load_channels(client, server_doc)
+    existing = load_channels(client, server_doc, plan)
     channel_ids = ensure_channels(client, args.server, spec, existing, plan)
 
     print("\n3. categories")
@@ -382,7 +418,10 @@ def main(argv=None) -> int:
     apply_ranks(client, args.server, spec["roles"], role_ids, plan)
 
     print("\n5. channel overrides")
-    apply_overrides(client, args.server, spec, channel_ids, role_ids, plan)
+    if args.skip_overrides:
+        print("  skipped (--skip-overrides)")
+    else:
+        apply_overrides(client, args.server, spec, channel_ids, role_ids, plan)
 
     print("\n6. branding")
     apply_branding(client, args.server, spec, os.path.dirname(args.template), plan)

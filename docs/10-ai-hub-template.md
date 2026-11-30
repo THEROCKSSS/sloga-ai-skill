@@ -8,10 +8,11 @@ in [`template/ai-hub.json`](../template/ai-hub.json); the applier is
 ## What it builds
 
 ```
-START HERE      #welcome  #rules  #announcements  #introductions
+START HERE      #welcome  #rules  #announcements  #roadmap  #introductions
 SKILLS          #skill-library  #how-to-use  #skill-requests (forum)
 TALK AI         #general  #models-and-tools  #prompting  #ai-news
-BUILD           #projects  #build-log  #showcase
+PROJECTS        #projects  #find-a-team  #build-log  #bug-reports (forum)  #showcase
+STAFF           #staff-chat  #mod-log  #reports        (private)
 OFF TOPIC       #off-topic
 VOICE           Lounge  Co-working  AFK
 ```

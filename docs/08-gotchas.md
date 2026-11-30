@@ -172,6 +172,38 @@ service is published in the root document at `features.autumn.url`
 **Upload ids are not always ULIDs.** `icon`/`banner` uploads return URL-safe base64 ids;
 `emojis` uploads return ULIDs. Do not validate upload ids as ULIDs.
 
+**Stickers, sounds and role icons all work like emoji: the path id IS the uploaded file
+id, and the bodies carry no file reference.**
+
+| Thing | Tag | Route | Body |
+|---|---|---|---|
+| emoji | `emojis` | `PUT /custom/emoji/{file_id}` | `{name, parent, nsfw?}` |
+| sticker | `stickers` | `PUT /custom/server/{s}/stickers/{file_id}` | `{name, description?, nsfw?}` |
+| sound | `soundboard` | `PUT /custom/server/{s}/sounds/{file_id}` | `{name, emoji?}` |
+| role icon | `icons` | `PATCH /servers/{s}/roles/{role}` | `{icon: file_id}` |
+
+The tags are not guessable and not interchangeable: upload to the wrong one and the
+create fails `NotFound`. A client-generated id fails the same way.
+
+Sticker formats are detected from the content type — `image/gif`, `image/apng`,
+`application/json` (Lottie), anything else is treated as PNG.
+
+## Locking a channel
+
+**A role cannot write a permission override for a role at its own rank.** The attempt is
+`NotElevated`, and it aborts the whole channel, not just that grant. The practical
+consequence is that an automation account cannot grant *itself* a permission — so it
+cannot both lock a channel and keep access to it.
+
+Order therefore matters: **post your content first, then lock the channel.** In this
+repository that is `apply_template.py --skip-overrides` → `post_content.py` →
+`apply_template.py`.
+
+A `private` channel (deny `ViewChannel` to `@everyone`) likewise disappears from the
+automating account unless that account's role is granted explicitly — and it cannot grant
+itself. Create the grant from the owner's account once, or accept that the bot goes blind
+to that category.
+
 **An emoji's id is its uploaded file id.** `PUT /custom/emoji/{id}` takes the id of a
 file already uploaded to the `emojis` tag, and the body is only `{name, parent, nsfw}` —
 there is no `file` field. Generate your own ULID and you get `NotFound`.

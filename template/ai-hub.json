@@ -49,7 +49,8 @@
       "channels": [
         { "name": "welcome", "type": "Text", "topic": "What this hub is and how to use it", "read_only": true },
         { "name": "rules", "type": "Text", "topic": "House rules", "read_only": true },
-        { "name": "announcements", "type": "Text", "topic": "Hub news", "read_only": true, "announcement": true },
+        { "name": "announcements", "type": "Text", "topic": "Hub news and events", "read_only": true, "announcement": true },
+        { "name": "roadmap", "type": "Text", "topic": "What this hub is building next, and how to help", "read_only": true },
         { "name": "introductions", "type": "Text", "topic": "Say hello and what you build" }
       ]
     },
@@ -71,11 +72,21 @@
       ]
     },
     {
-      "title": "BUILD",
+      "title": "PROJECTS",
       "channels": [
-        { "name": "projects", "type": "Text", "topic": "What you are building" },
+        { "name": "projects", "type": "Text", "topic": "What is being built, and who is building it" },
+        { "name": "find-a-team", "type": "Text", "topic": "Looking for people: say what you need and what you bring" },
         { "name": "build-log", "type": "Text", "topic": "Progress notes, blockers, wins" },
+        { "name": "bug-reports", "type": "Forum", "topic": "One post per bug: what you expected, what happened" },
         { "name": "showcase", "type": "Text", "topic": "Finished work" }
+      ]
+    },
+    {
+      "title": "STAFF",
+      "channels": [
+        { "name": "staff-chat", "type": "Text", "topic": "Staff coordination", "private": true },
+        { "name": "mod-log", "type": "Text", "topic": "Moderation actions, kept as a paper trail", "private": true },
+        { "name": "reports", "type": "Text", "topic": "Member reports and follow-up", "private": true }
       ]
     },
     {
@@ -93,7 +104,8 @@
       ]
     }
   ],
-  "read_only_writers": ["Admin", "Moderator", "Contributor"],
+  "read_only_writers": ["Admin", "Moderator", "Contributor", "BOT"],
+  "private_readers": ["Admin", "Moderator", "BOT"],
   "branding": {
     "icon": "icon.png",
     "banner": "banner.png"
