@@ -12,8 +12,13 @@
 
 ## Current state
 
-**Clean and in sync.** `HEAD` is `4ee5ede docs: bot guide, control-center plan, and a rendered
-Pages site` — 8 commits, 76 tracked files, `git status --porcelain` empty.
+**Clean and in sync.** The last commit before this document was
+`4ee5ede docs: bot guide, control-center plan, and a rendered Pages site`; this handoff was
+added in its own commit (`4310f8d`, or later — check `git log -1`). 8 commits, 76 tracked
+files at that point, `git status --porcelain` empty.
+
+Everything below was verified against `4ee5ede` and the live server at that moment. Re-check
+the commit hashes before trusting them: they move, this paragraph does not.
 
 Both remotes carry that exact commit:
 
