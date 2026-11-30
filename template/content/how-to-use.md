@@ -50,7 +50,7 @@ A screenshot helps. A screenshot without steps usually does not.
 The whole toolchain is standard library — no install step:
 
 ```bash
-git clone http://192.168.0.190:3000/familiar/sloga-ai-skill
+git clone https://github.com/THEROCKSSS/sloga-ai-skill
 cd sloga-ai-skill
 export SLOGA_BOT_TOKEN=...
 

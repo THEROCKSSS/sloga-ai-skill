@@ -30,14 +30,15 @@ panel can talk to the same endpoints a bot does.
 ## How to help
 
 **The documentation and skill pack:**
-http://192.168.0.190:3000/familiar/sloga-ai-skill
+https://github.com/THEROCKSSS/sloga-ai-skill
 
 That repo contains 11 skills, 11 docs, a dependency-free CLI, an idempotent server
 builder, and this server's blueprint. It is the reference for every API rule we have
 established, including the ones that cost a day to find.
 
-Worth knowing: the repo lives on a LAN Forgejo at `192.168.0.190:3000`, so it resolves
-inside this network only.
+Worth knowing: the canonical repo is on GitHub. A mirror lives on a LAN Forgejo at
+`192.168.0.190:3000`, which resolves inside this network only — use GitHub for anything
+you plan to share outside it.
 
 **Ways to contribute**
 

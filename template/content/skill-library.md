@@ -3,7 +3,7 @@
 One entry per skill. The canonical text lives in the repo, not in this message, so there
 is exactly one source of truth:
 
-**http://192.168.0.190:3000/familiar/sloga-ai-skill**
+**https://github.com/THEROCKSSS/sloga-ai-skill**
 
 ## How the pack is organised
 

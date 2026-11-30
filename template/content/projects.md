@@ -17,6 +17,6 @@ Repo:     link if there is one
 
 - **sloga-ai-skill** — the skill pack, CLI and server blueprint behind this hub.
   State: building. Needs: people to take the agent control panel
-  (see `#roadmap`). Repo: http://192.168.0.190:3000/familiar/sloga-ai-skill
+  (see `#roadmap`). Repo: https://github.com/THEROCKSSS/sloga-ai-skill
 
 Anything with a repo goes here first, then `#showcase` when it ships.
