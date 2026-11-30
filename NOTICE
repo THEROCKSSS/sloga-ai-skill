@@ -1,0 +1,31 @@
+NOTICE
+======
+
+Sloga AI Skill
+Copyright (c) 2026 Owen. MIT licensed — see LICENSE.
+
+Not affiliated with, endorsed by, or sponsored by Sloga Technologies LLC.
+
+WHAT THIS REPOSITORY CONTAINS
+
+Original work:
+  - the prose in docs/ (except where a table of protocol facts is explicitly
+    attributed)
+  - every script in scripts/ and examples/
+  - the server blueprint in template/
+
+Third-party facts and sources:
+  - Route paths, request/response schemas and permission constants are read from
+    Sloga's publicly served OpenAPI document
+    (https://app.sloga.gg/api/openapi.json) and from the source of
+    https://github.com/sloga-mcp/sloga-backend, which is licensed under the GNU
+    Affero General Public License v3.0.
+  - Sloga's backend is itself a modified fork of the Revolt and Stoat projects.
+    Its own NOTICE records that upstream attribution and the AGPL/MIT terms.
+  - https://github.com/sloga-mcp/sloga-stoatjs is the MIT-licensed client
+    library that documents the same API surface.
+
+No source code from those projects is copied into this repository. docs/09-api-index.md
+is generated mechanically from the public OpenAPI document by scripts/refresh_spec.py.
+
+If you redistribute this repository, keep this NOTICE with it.

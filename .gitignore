@@ -1,0 +1,19 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+
+# Local credentials — never commit these
+.env
+.env.*
+!.env.example
+
+# Generated artifacts
+spec.json
+events.jsonl
+*.log
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
