@@ -2,10 +2,20 @@
 
 ## How uploads work
 
-Two steps: send the bytes to the CDN, then reference the returned id from a message.
+Two steps: send the bytes to the **file service**, then reference the returned id from a
+message.
+
+The file service is **not the API host**. Read its address from the root document:
+
+```json
+"features": { "autumn": { "enabled": true, "url": "https://app.sloga.gg/media" } }
+```
+
+That is Autumn. `POST {autumn.url}/{tag}` — posting to `{API_BASE}/attachments` instead
+returns a plain 404, which reads like a missing route rather than a wrong host.
 
 ```http
-POST /attachments
+POST https://app.sloga.gg/media/attachments
 X-Bot-Token: ...
 Content-Type: multipart/form-data; boundary=...
 
@@ -18,14 +28,17 @@ Content-Type: application/octet-stream
 ```
 
 ```json
-{ "id": "01H..." }
+{ "id": "8jO5cmVKMwUt-Knz22K104xvXprRWFYY7jY8EZkeRU" }
 ```
 
-Then:
+**Upload ids are not ULIDs.** They are URL-safe base64 strings, unlike every other
+identifier in the API. Do not validate them as 26-character ULIDs.
+
+Then reference it from a message:
 
 ```http
 POST /channels/{channel}/messages
-{ "content": "look at this", "attachments": ["01H..."] }
+{ "content": "look at this", "attachments": ["8jO5cmVKMwUt-Knz22K104xvXprRWFYY7jY8EZkeRU"] }
 ```
 
 The `tag` in the upload path selects the bucket: `attachments` is the default;

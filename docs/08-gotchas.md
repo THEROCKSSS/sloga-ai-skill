@@ -86,14 +86,36 @@ description. Do not hand-craft it; use the client.
 
 ```http
 PUT /servers/{server}/permissions/{role_id}
-{ "permissions": { "a": <allow>, "d": <deny> } }
+{ "permissions": { "allow": <allow>, "deny": <deny> } }
 ```
 
 which answers with the whole **server** object, not the role.
 
+**Write `{allow, deny}`; read `{a, d}`.** Two different types (`Override` vs
+`OverrideField`). Sending `{a, d}` to the write routes produces `422 Unprocessable
+Entity` with an **HTML** body — it fails at Rocket's deserialiser, before the API error
+layer, so it looks like a broken server rather than a bad payload. Verified against the
+live API on both the role route and the channel route.
+
+**A deny you set on yourself is permanent for you.** `throw_permission_override` asks for
+the bits you are granting, and *un-denying* a bit counts as granting it. So a bot that
+denies `SendMessage` to `@everyone` in a channel can never take it back — not even with
+`PATCH /channels/{id}` and `remove: ["DefaultPermissions"]`, which needs the bit being
+restored. Grant every allow first, then apply the deny. This cost a full channel rebuild
+to recover from.
+
+**A channel deny also applies to the account that set it**, because channel permissions
+are `server perms → @everyone channel override → role overrides → member override`. A
+bot with an admin role is still silenced by an `@everyone` channel deny until a *role
+channel override* re-allows it.
+
 **`rank` on create and edit is accepted and ignored.** The doc comment in the model says
 so outright: *"Removed - no effect, use the edit server role positions route"*. Reorder
 through `PATCH /servers/{server}/roles/ranks` with the complete id list, highest first.
+
+**The ranks array must contain every role.** A short array is `InvalidOperation`, and a
+role at or above your own rank that changes position is `NotElevated`. Automate
+"keep my own roles pinned, reorder the rest".
 
 **Smaller rank is higher.** Comparable operations (`rank <= caller_rank`) refuse with
 `NotElevated` — even when the caller holds the permission bit. Owner is exempt because

@@ -120,21 +120,31 @@ PUT /servers/{server}/permissions/{role_id}
 X-Bot-Token: ...
 Content-Type: application/json
 
-{ "permissions": { "a": 4194304, "d": 0 } }
+{ "permissions": { "allow": 4194304, "deny": 0 } }
 ```
 
-`a` is the allow mask, `d` the deny mask. It answers with the whole updated **server**
-object, not the role.
+**The write shape is `{allow, deny}` — but a role reads back as `{a, d}`.** They are two
+different types (`Override` vs `OverrideField`) and sending `{a, d}` to this route is a
+`422 Unprocessable Entity` with an HTML body, which looks like a broken server rather
+than a bad request. This is the single most common way to lose an hour here.
+
+It answers with the whole updated **server** object, not the role.
 
 The caller needs `ManagePermissions` and must itself hold every permission it is
 granting (`throw_permission_override`), so a moderator cannot hand out power they do
 not have.
 
+**You cannot grant a bit you do not hold in that scope**, and — the trap — you cannot
+*remove a deny* on a bit you do not hold either. Denying yourself a permission in a
+channel makes the deny irreversible from that account: even clearing the override asks
+for the bit being restored. Set every allow first, then apply the deny, and never deny a
+bit to `@everyone` that the automating account does not also hold through a role.
+
 Same shape for a channel override, with the channel route:
 
 ```http
 PUT /channels/{channel}/permissions/{role_id}
-{ "permissions": { "a": 1048576, "d": 0 } }
+{ "permissions": { "allow": 1048576, "deny": 0 } }
 ```
 
 `role_id` may be the server's `@everyone` role id to override the default for that
@@ -142,8 +152,10 @@ channel, but the dedicated route is clearer:
 
 ```http
 PUT /channels/{channel}/permissions/default
-{ "permissions": { "a": 1048576, "d": 4194304 } }
+{ "permissions": { "allow": 1048576, "deny": 4194304 } }
 ```
+
+Same `{allow, deny}` body. Both answer with the updated channel/server document.
 
 ## Practical recipes
 
@@ -159,7 +171,7 @@ python scripts/sloga.py roles perms $SERVER $ROLE \
 
 ```bash
 python scripts/sloga.py raw PUT /channels/$CHANNEL/permissions/default \
-  '{"permissions":{"a":1048576,"d":4194304}}'
+  '{"permissions":{"allow":1048576,"deny":4194304}}'
 ```
 
 **Verifying what a member actually has** is a client-side calculation: the API never

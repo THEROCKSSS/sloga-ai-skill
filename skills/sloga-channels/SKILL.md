@@ -113,12 +113,19 @@ Deny sending for everyone, so only roles you re-allow can post:
 ```bash
 # @everyone: can view and read history, cannot send or ping
 python scripts/sloga.py raw PUT /channels/$CHANNEL/permissions/default \
-  '{"permissions":{"a":3145728,"d":137443147776}}'
+  '{"permissions":{"allow":3145728,"deny":137443147776}}'
 
 # a specific role gets send back
 python scripts/sloga.py raw PUT /channels/$CHANNEL/permissions/$ROLE_ID \
-  '{"permissions":{"a":4194304,"d":137438953472}}'
+  '{"permissions":{"allow":4194304,"deny":0}}'
 ```
+
+Write with `{allow, deny}`; a role reads *back* as `{a, d}`. Sending `{a, d}` here is a
+422 with an HTML body.
+
+**Order matters.** Grant the role its `SendMessage` *before* applying the `@everyone`
+deny. Once the deny lands, the account that set it no longer holds `SendMessage` in that
+channel and cannot grant it back — the deny becomes permanent for that account.
 
 The numbers above are `ViewChannel|ReadMessageHistory` = 3145728,
 `SendMessage|MentionEveryone` = 137443147776, `SendMessage` = 4194304,

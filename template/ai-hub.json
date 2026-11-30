@@ -1,7 +1,7 @@
 {
   "$comment": "Blueprint for a staffed, ready-to-join AI HUB server. Apply with scripts/apply_template.py. Names are matched case-insensitively so re-running is safe.",
   "name": "AI HUB",
-  "description": "A hub for people building with AI agents: skills, scripts, tooling and build logs.",
+  "description": "A place to talk about AI: share skills, compare models, ask questions and show what you built.",
   "roles": [
     {
       "name": "Admin",
@@ -25,10 +25,10 @@
       ]
     },
     {
-      "name": "Builder",
+      "name": "Contributor",
       "colour": "#A78BFA",
       "hoist": true,
-      "allow": ["InviteOthers", "UploadFiles", "SendEmbeds", "React", "MentionEveryone"]
+      "allow": ["InviteOthers", "UploadFiles", "SendEmbeds", "React"]
     },
     {
       "name": "Member",
@@ -62,6 +62,15 @@
       ]
     },
     {
+      "title": "TALK AI",
+      "channels": [
+        { "name": "general", "type": "Text", "topic": "Anything AI, all day" },
+        { "name": "models-and-tools", "type": "Text", "topic": "Which model, which tool, which GPU" },
+        { "name": "prompting", "type": "Text", "topic": "Prompts, workflows, things that finally worked" },
+        { "name": "ai-news", "type": "Text", "topic": "Releases, papers and things worth reading" }
+      ]
+    },
+    {
       "title": "BUILD",
       "channels": [
         { "name": "projects", "type": "Text", "topic": "What you are building" },
@@ -70,29 +79,23 @@
       ]
     },
     {
-      "title": "TOOLS",
+      "title": "OFF TOPIC",
       "channels": [
-        { "name": "scripts", "type": "Text", "topic": "Drop-in scripts, gists and CLIs", "read_only": true },
-        { "name": "apis", "type": "Text", "topic": "Endpoints, keys, quirks", "read_only": true },
-        { "name": "local-models", "type": "Text", "topic": "Ollama, llama.cpp, GPU notes" },
-        { "name": "agent-fleet", "type": "Text", "topic": "Multi-agent setups and orchestration" }
-      ]
-    },
-    {
-      "title": "COMMUNITY",
-      "channels": [
-        { "name": "general", "type": "Text", "topic": "Anything that does not fit elsewhere" },
         { "name": "off-topic", "type": "Text", "topic": "Not AI, not work" }
       ]
     },
     {
       "title": "VOICE",
       "channels": [
-        { "name": "General", "type": "Voice" },
-        { "name": "Build Room", "type": "Voice" },
+        { "name": "Lounge", "type": "Voice" },
+        { "name": "Co-working", "type": "Voice" },
         { "name": "AFK", "type": "Voice", "afk": true, "afk_timeout": 300 }
       ]
     }
   ],
-  "read_only_writers": ["Admin", "Moderator", "Builder"]
+  "read_only_writers": ["Admin", "Moderator", "Contributor"],
+  "branding": {
+    "icon": "icon.png",
+    "banner": "banner.png"
+  }
 }

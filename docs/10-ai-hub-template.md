@@ -10,16 +10,21 @@ in [`template/ai-hub.json`](../template/ai-hub.json); the applier is
 ```
 START HERE      #welcome  #rules  #announcements  #introductions
 SKILLS          #skill-library  #how-to-use  #skill-requests (forum)
+TALK AI         #general  #models-and-tools  #prompting  #ai-news
 BUILD           #projects  #build-log  #showcase
-TOOLS           #scripts  #apis  #local-models  #agent-fleet
-COMMUNITY       #general  #off-topic
-VOICE           General  Build Room  AFK
+OFF TOPIC       #off-topic
+VOICE           Lounge  Co-working  AFK
 ```
 
-Seven of those channels are read-only for members — `#welcome`, `#rules`,
-`#announcements`, `#skill-library`, `#how-to-use`, `#scripts`, `#apis` — writable by
-Admin, Moderator and Builder. `#AFK` is designated as the server's AFK channel with a
-5-minute idle timeout.
+Five of those channels are read-only for members — `#welcome`, `#rules`,
+`#announcements`, `#skill-library`, `#how-to-use` — writable by Admin, Moderator and
+Contributor. `#AFK` is designated as the server's AFK channel with a 5-minute idle
+timeout.
+
+The shape is deliberate: **TALK AI is where the server lives.** Four channels for
+conversation, one for news. SKILLS is the library, BUILD is where work is shown, and
+only one channel is off-topic — a hub that opens with twenty channels reads as abandoned,
+and one that opens with `#general` reads as alive.
 
 ## Applying it
 
@@ -51,7 +56,7 @@ rank order, then per-channel permission overrides.
 |---|---|---|
 | **Admin** | every manage bit + moderation + voice moderation | staff |
 | **Moderator** | `KickMembers`, `TimeoutMembers`, `ManageNicknames`, `ViewAuditLog`, `ManageMessages`, `MuteMembers`, `DeafenMembers`, `MoveMembers` | moderates, cannot restructure the server |
-| **Builder** | `InviteOthers`, `UploadFiles`, `SendEmbeds`, `React`, `MentionEveryone` | trusted contributors who can invite and post in read-only channels |
+| **Contributor** | `InviteOthers`, `UploadFiles`, `SendEmbeds`, `React` | trusted people who can invite and post in read-only channels |
 | **Member** | `React`, `UploadFiles`, `SendEmbeds` | the normal state |
 | **Bots** | `SendEmbeds`, `UploadFiles`, `React`, `ManageMessages` | automation; can curate, cannot administer |
 

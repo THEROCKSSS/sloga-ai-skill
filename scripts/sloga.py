@@ -555,7 +555,9 @@ def dispatch(client: Client, args):
             if args.admin:
                 allow = PERMISSIONS["ManageChannel"] | PERMISSIONS["ManageServer"] | \
                         PERMISSIONS["ManagePermissions"] | PERMISSIONS["ManageRole"]
-            body = {"permissions": {"a": allow, "d": deny}}
+            # The wire type for WRITING is Override {allow, deny}; reading a role
+            # back gives OverrideField {a, d}. Sending {a, d} here is a 422.
+            body = {"permissions": {"allow": allow, "deny": deny}}
             return client.put(f"/servers/{args.server}/permissions/{args.role}", body,
                               headers=reason_header(args.reason))
         if action == "ranks":
@@ -668,13 +670,19 @@ def dispatch(client: Client, args):
     if cmd == "upload":
         with open(args.file, "rb") as fh:
             payload = fh.read()
+        # Uploads go to the deployment's file service, not the API host. The root
+        # document publishes it as features.autumn.url (e.g. .../media).
+        root = client.get("/")
+        media = ((root.get("features") or {}).get("autumn") or {}).get("url") \
+            or client.base + "/media"
         boundary = "----slogaaiskill" + str(int(time.time() * 1000))
         filename = os.path.basename(args.file)
         head = (f"--{boundary}\r\n"
                 f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
                 f"Content-Type: application/octet-stream\r\n\r\n").encode()
         tail = f"\r\n--{boundary}--\r\n".encode()
-        return client.call("POST", f"/{args.tag}", raw_body=head + payload + tail,
+        return client.call("POST", f"{media.rstrip('/')}/{args.tag}",
+                           raw_body=head + payload + tail,
                            content_type=f"multipart/form-data; boundary={boundary}")
 
     raise SystemExit(f"unsupported command: {cmd} {action}")

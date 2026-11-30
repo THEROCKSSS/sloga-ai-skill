@@ -38,7 +38,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from sloga import Client, PERMISSIONS, bits  # noqa: E402
+from sloga import ApiError, Client, PERMISSIONS, bits  # noqa: E402
 
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
@@ -61,10 +61,15 @@ class Plan:
     def __init__(self, dry_run: bool):
         self.dry_run = dry_run
         self.actions: list[str] = []
+        self.warnings: list[str] = []
 
     def note(self, text: str) -> None:
         self.actions.append(text)
         print(("  plan: " if self.dry_run else "  " ) + text)
+
+    def warn(self, text: str) -> None:
+        self.warnings.append(text)
+        print(f"  WARN: {text}")
 
 
 def channel_kind(channel: dict) -> str:
@@ -73,8 +78,14 @@ def channel_kind(channel: dict) -> str:
     Channel objects carry `channel_type` in its stored form (`TextChannel`), while the
     create route takes the legacy form (`Text`, `Voice`, `Forum`). Both must collapse to
     the same key or an existing channel is created twice.
+
+    Voice is a *presence* test, not a truthiness test: a voice channel with no
+    `max_users` serialises as `"voice": {}`, which is falsy. Testing
+    `if channel.get("voice")` classified every voice channel as text and the template
+    applier re-created all of them on every run.
     """
-    if channel.get("voice"):
+    voice = channel.get("voice")
+    if voice is not None and not (isinstance(voice, dict) and voice.get("disabled")):
         return "voice"
     raw = (channel.get("channel_type") or channel.get("type") or "text").lower()
     return {"textchannel": "text", "voicechannel": "voice"}.get(raw, raw)
@@ -126,9 +137,12 @@ def ensure_roles(client: Client, server: str, spec: list[dict], plan: Plan) -> d
         if plan.dry_run:
             plan.note(f"set {role['name']} permissions a={allow} d={deny}")
         elif allow or deny:
-            client.put(f"/servers/{server}/permissions/{role_id}",
-                       {"permissions": {"a": allow, "d": deny}})
-            plan.note(f"set {role['name']} permissions a={allow} d={deny}")
+            try:
+                client.put(f"/servers/{server}/permissions/{role_id}",
+                           {"permissions": {"allow": allow, "deny": deny}})
+                plan.note(f"set {role['name']} permissions a={allow} d={deny}")
+            except ApiError as exc:
+                plan.warn(f"could not set {role['name']} permissions: {exc.body}")
     return ids
 
 
@@ -184,21 +198,51 @@ def apply_categories(client: Client, server: str, spec: dict,
 
 def apply_ranks(client: Client, server: str, spec: list[dict],
                 role_ids: dict[str, str], plan: Plan) -> None:
-    """Highest first. Roles not in the template keep their order below."""
-    ordered = [role_ids[r["name"]] for r in spec if role_ids.get(r["name"]) not in (None, "NEW")]
+    """Highest first, but never move a role at or above the caller's own rank.
+
+    `PATCH /servers/{id}/roles/ranks` requires the array to contain every role and
+    refuses (NotElevated) if any role at or above the caller changes position. So the
+    caller's own roles stay pinned at the top and the template order applies below them.
+    """
     server_doc = client.get(f"/servers/{server}")
     roles = server_doc.get("roles") or {}
     if isinstance(roles, dict):
         roles = list(roles.values())
-    known = set(ordered)
+    by_id = {r["_id"]: r for r in roles}
+
+    member_rank = None
+    me = client.get("/users/@me")
+    try:
+        member = client.get(f"/servers/{server}/members/{me['_id']}")
+        held = [by_id[r] for r in (member.get("roles") or []) if r in by_id]
+        if held:
+            member_rank = min(r.get("rank") or 0 for r in held)
+    except ApiError:
+        pass
+
+    locked = sorted((r for r in roles
+                     if member_rank is not None and (r.get("rank") or 0) <= member_rank),
+                    key=lambda r: r.get("rank") or 0)
+
+    template_order = [role_ids[r["name"]] for r in spec
+                      if role_ids.get(r["name"]) not in (None, "NEW")]
+    locked_ids = {r["_id"] for r in locked}
+    known = locked_ids | set(template_order)
     rest = [r["_id"] for r in sorted(roles, key=lambda r: r.get("rank") or 0)
             if r["_id"] not in known]
-    order = ordered + rest
-    if plan.dry_run:
-        plan.note(f"rank order: {len(order)} roles")
+    order = [r["_id"] for r in locked] + [i for i in template_order if i not in locked_ids] + rest
+
+    if len(order) != len(roles):
+        plan.warn(f"rank order skipped: {len(order)} ids for {len(roles)} roles")
         return
-    client.patch(f"/servers/{server}/roles/ranks", {"ranks": order})
-    plan.note(f"ranked {len(order)} roles")
+    if plan.dry_run:
+        plan.note(f"rank order: {len(order)} roles (pinned {len(locked)})")
+        return
+    try:
+        client.patch(f"/servers/{server}/roles/ranks", {"ranks": order})
+        plan.note(f"ranked {len(order)} roles (pinned {len(locked)})")
+    except ApiError as exc:
+        plan.warn(f"could not set rank order: {exc.body}")
 
 
 def apply_overrides(client: Client, server: str, spec: dict,
@@ -206,6 +250,11 @@ def apply_overrides(client: Client, server: str, spec: dict,
                     plan: Plan) -> None:
     writers = spec.get("read_only_writers") or []
     allow_read = PERMISSIONS["ViewChannel"] | PERMISSIONS["ReadMessageHistory"]
+    # Deny SendMessage AND MentionEveryone. Denying both is what makes this write
+    # safe for a caller that lacks MentionEveryone: throw_permission_override only
+    # demands the bits whose deny state *changes*, so leaving this set alone across
+    # runs needs nothing beyond ViewChannel/ReadMessageHistory. Narrowing the deny
+    # later would demand the caller hold MentionEveryone (it is being un-denied).
     deny_send = PERMISSIONS["SendMessage"] | PERMISSIONS["MentionEveryone"]
 
     for category in spec["categories"]:
@@ -216,15 +265,84 @@ def apply_overrides(client: Client, server: str, spec: dict,
             if plan.dry_run:
                 plan.note(f"read-only #{channel['name']} (+{', '.join(writers)})")
                 continue
-            client.put(f"/channels/{channel_id}/permissions/default",
-                       {"permissions": {"a": allow_read, "d": deny_send}})
-            for writer in writers:
-                role_id = role_ids.get(writer)
-                if role_id and role_id != "NEW":
-                    client.put(f"/channels/{channel_id}/permissions/{role_id}",
-                               {"permissions": {"a": PERMISSIONS["SendMessage"],
-                                                "d": PERMISSIONS["MentionEveryone"]}})
-            plan.note(f"read-only #{channel['name']} (+{', '.join(writers)})")
+            try:
+                # Order matters. While @everyone still has SendMessage the caller can
+                # grant it to the writer roles; once the deny lands, the caller no
+                # longer holds SendMessage *in this channel* and cannot re-grant it
+                # (throw_permission_override asks for the bits you are handing out).
+                #
+                # If a previous run already landed the deny, clear it first: the channel
+                # edit route only needs ManageChannel, so `remove: DefaultPermissions`
+                # is the way back to a state where the grant is possible.
+                stored = client.get(f"/channels/{channel_id}").get("default_permissions")
+                if stored and int(stored.get("d") or 0) & PERMISSIONS["SendMessage"]:
+                    client.patch(f"/channels/{channel_id}",
+                                 {"remove": ["DefaultPermissions"]})
+                    plan.note(f"cleared stale override on #{channel['name']}")
+
+                for writer in writers:
+                    role_id = role_ids.get(writer)
+                    if role_id and role_id != "NEW":
+                        client.put(f"/channels/{channel_id}/permissions/{role_id}",
+                                   {"permissions": {"allow": PERMISSIONS["SendMessage"],
+                                                    "deny": 0}})
+                client.put(f"/channels/{channel_id}/permissions/default",
+                           {"permissions": {"allow": allow_read, "deny": deny_send}})
+                plan.note(f"read-only #{channel['name']} (+{', '.join(writers)})")
+            except ApiError as exc:
+                body = exc.body if isinstance(exc.body, dict) else {}
+                plan.warn(f"could not set #{channel['name']} overrides: "
+                          f"{body.get('type')} {body.get('permission', '')}".strip())
+
+
+def apply_branding(client: Client, server: str, spec: dict, template_dir: str,
+                   plan: Plan) -> None:
+    """Upload the icon and banner named in the blueprint and attach them.
+
+    Uploads go to the deployment's file service (features.autumn.url), not the API host.
+    Skipped when the server already has both, so a re-run does not churn file ids.
+    """
+    branding = spec.get("branding") or {}
+    if not branding:
+        return
+    current = client.get(f"/servers/{server}")
+    missing = {field: name for field, name in branding.items()
+               if not current.get(field) and name}
+    if not missing:
+        plan.note("icon and banner already set")
+        return
+
+    root = client.get("/")
+    media = ((root.get("features") or {}).get("autumn") or {}).get("url")
+    if not media:
+        plan.warn("no file service advertised; skipped branding")
+        return
+
+    body = {}
+    for field, filename in missing.items():
+        path = os.path.join(template_dir, filename)
+        if not os.path.exists(path):
+            plan.warn(f"branding file missing: {path}")
+            continue
+        tag = {"icon": "icons", "banner": "banners"}.get(field, "attachments")
+        boundary = f"----slogaaiskill{int(time.time()*1000)}"
+        payload = open(path, "rb").read()
+        head = (f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                f"Content-Type: application/octet-stream\r\n\r\n").encode()
+        tail = f"\r\n--{boundary}--\r\n".encode()
+        if plan.dry_run:
+            plan.note(f"upload {filename} -> {field}")
+            continue
+        uploaded = client.call("POST", f"{media.rstrip('/')}/{tag}",
+                               raw_body=head + payload + tail,
+                               content_type=f"multipart/form-data; boundary={boundary}")
+        body[field] = uploaded["id"]
+        plan.note(f"uploaded {filename} -> {field}")
+
+    if body and not plan.dry_run:
+        client.patch(f"/servers/{server}", body)
+        plan.note("attached " + ", ".join(sorted(body)))
 
 
 def main(argv=None) -> int:
@@ -266,7 +384,14 @@ def main(argv=None) -> int:
     print("\n5. channel overrides")
     apply_overrides(client, args.server, spec, channel_ids, role_ids, plan)
 
+    print("\n6. branding")
+    apply_branding(client, args.server, spec, os.path.dirname(args.template), plan)
+
     print(f"\n{'planned' if args.dry_run else 'applied'} {len(plan.actions)} actions")
+    if plan.warnings:
+        print(f"{len(plan.warnings)} warning(s):")
+        for warning in plan.warnings:
+            print(f"  - {warning}")
     if args.dry_run:
         print("re-run without --dry-run to apply")
     return 0

@@ -53,11 +53,16 @@ python scripts/sloga.py perms default
 
 ```http
 PUT /servers/{server}/permissions/{role_id}
-{ "permissions": { "a": 4194304, "d": 137438953472 } }
+{ "permissions": { "allow": 4194304, "deny": 137438953472 } }
 ```
 
-- `a` — allow mask
-- `d` — deny mask
+- `allow` — allow mask
+- `deny` — deny mask
+
+**Write with `{allow, deny}`. Read back with `{a, d}`.** Sending `{a, d}` to the write
+route returns a 422 with an HTML body — it parses as a different type and fails before
+reaching the API error layer. This single mismatch costs an afternoon if you meet it
+blind.
 
 Resolution order, server-level: `default_permissions`, then each role the member holds
 **in rank order highest first**, `perm = (perm | allow) & ~deny`. Later roles win.
@@ -66,6 +71,23 @@ override.
 
 Practical consequence: **a deny on a higher-ranked role beats an allow on a lower one**,
 and a member-specific deny beats everything.
+
+### The grant rule, and the trap under it
+
+You can only hand out bits you hold (`throw_permission_override`). The trap: un-denying
+a bit counts as granting it, so **you cannot remove a deny on something you do not
+hold**. Deny `SendMessage` to `@everyone` in a channel and the bot doing it can never
+take that deny back — even `PATCH /channels/{id}` with `remove: ["DefaultPermissions"]`
+asks for the bit being restored.
+
+Two rules follow:
+
+1. Apply every allow **before** the deny.
+2. Never deny, at `@everyone`, a bit the automating account only holds through that same
+   default. Give it a role with the bit first.
+
+A channel that has already locked out its own bot has to be recreated, or fixed by the
+owner in the client.
 
 ## Rank
 
